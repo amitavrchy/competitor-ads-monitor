@@ -1,0 +1,16 @@
+{
+    "actorSpecification": 1,
+    "name": "competitor-ads-monitor",
+    "title": "Competitor Ads Monitor — Google Ads Transparency + LinkedIn Ad Library",
+    "description": "Daily monitor of competitor ads with only-new diffing, landing-page text snapshots and Slack/webhook alerts.",
+    "version": "0.1",
+    "buildTag": "latest",
+    "meta": {
+        "templateId": "ts-playwright-chrome"
+    },
+    "input": "./input_schema.json",
+    "storages": {
+        "dataset": "./dataset_schema.json"
+    },
+    "dockerfile": "./Dockerfile"
+}

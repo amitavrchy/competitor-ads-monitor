@@ -1,0 +1,68 @@
+{
+    "actorSpecification": 1,
+    "fields": {
+        "type": "object",
+        "properties": {
+            "changeType": { "type": "string", "enum": ["new", "changed", "removed", "unchanged"] },
+            "changedFields": { "type": ["array", "null"], "items": { "type": "string" } },
+            "id": { "type": "string" },
+            "source": { "type": "string", "enum": ["google", "linkedin"] },
+            "sourceAdId": { "type": ["string", "null"] },
+            "target": { "type": "string" },
+            "advertiserName": { "type": "string" },
+            "format": { "type": ["string", "null"] },
+            "headline": { "type": ["string", "null"] },
+            "body": { "type": ["string", "null"] },
+            "callToAction": { "type": ["string", "null"] },
+            "landingPageUrl": { "type": ["string", "null"] },
+            "adLibraryUrl": { "type": ["string", "null"] },
+            "mediaUrls": { "type": ["array", "null"], "items": { "type": "string" } },
+            "regions": { "type": ["array", "null"], "items": { "type": "string" } },
+            "firstShownAt": { "type": ["string", "null"] },
+            "lastShownAt": { "type": ["string", "null"] },
+            "firstSeenAt": { "type": ["string", "null"] },
+            "lastSeenAt": { "type": ["string", "null"] },
+            "scrapedAt": { "type": ["string", "null"] },
+            "landingPage": { "type": ["object", "null"] },
+            "stateKey": { "type": "string" }
+        }
+    },
+    "views": {
+        "overview": {
+            "title": "Ad changes",
+            "transformation": {
+                "fields": ["changeType", "source", "advertiserName", "headline", "format", "landingPageUrl", "adLibraryUrl", "firstSeenAt"]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "changeType": { "label": "Change", "format": "text" },
+                    "source": { "label": "Source", "format": "text" },
+                    "advertiserName": { "label": "Advertiser", "format": "text" },
+                    "headline": { "label": "Headline", "format": "text" },
+                    "format": { "label": "Format", "format": "text" },
+                    "landingPageUrl": { "label": "Landing page", "format": "link" },
+                    "adLibraryUrl": { "label": "Ad", "format": "link" },
+                    "firstSeenAt": { "label": "First seen", "format": "date" }
+                }
+            }
+        },
+        "landingPages": {
+            "title": "Landing page snapshots",
+            "transformation": {
+                "fields": ["advertiserName", "landingPageUrl", "landingPage.title", "landingPage.metaDescription", "landingPage.hash"],
+                "flatten": ["landingPage"]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "advertiserName": { "label": "Advertiser", "format": "text" },
+                    "landingPageUrl": { "label": "URL", "format": "link" },
+                    "landingPage.title": { "label": "Title", "format": "text" },
+                    "landingPage.metaDescription": { "label": "Meta description", "format": "text" },
+                    "landingPage.hash": { "label": "Content hash", "format": "text" }
+                }
+            }
+        }
+    }
+}

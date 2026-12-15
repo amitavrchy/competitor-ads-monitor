@@ -1,0 +1,102 @@
+{
+    "title": "Competitor Ads Monitor input",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "targets": {
+            "title": "Advertisers / domains",
+            "type": "array",
+            "description": "Competitor domains (e.g. hubspot.com), advertiser names, or Google advertiser IDs (AR…).",
+            "editor": "stringList",
+            "prefill": ["hubspot.com", "Salesforce"]
+        },
+        "sources": {
+            "title": "Sources",
+            "type": "array",
+            "description": "Which ad libraries to monitor.",
+            "editor": "select",
+            "items": { "type": "string", "enum": ["google", "linkedin"], "enumTitles": ["Google Ads Transparency Center", "LinkedIn Ad Library"] },
+            "default": ["google", "linkedin"]
+        },
+        "regions": {
+            "title": "Regions",
+            "type": "array",
+            "description": "ISO country codes (US, GB, DE…) or \"anywhere\".",
+            "editor": "stringList",
+            "default": ["anywhere"]
+        },
+        "onlyNew": {
+            "title": "Only new ads",
+            "type": "boolean",
+            "description": "Output only ads not seen in previous runs for this state key. Turn off to output every current ad with its change status.",
+            "default": true
+        },
+        "snapshotLandingPages": {
+            "title": "Snapshot landing pages",
+            "type": "boolean",
+            "description": "Fetch each ad's landing page and store title, meta description, headings, visible text and a content hash (detects landing-page changes).",
+            "default": true
+        },
+        "notifyOnChanged": {
+            "title": "Notify on changed ads",
+            "type": "boolean",
+            "description": "Also alert when an ad's creative or landing page changes.",
+            "default": false
+        },
+        "notifyOnRemoved": {
+            "title": "Notify on removed ads",
+            "type": "boolean",
+            "description": "Also alert (and output) ads that disappeared since the last run.",
+            "default": false
+        },
+        "notifyOnFirstRun": {
+            "title": "Notify on first run",
+            "type": "boolean",
+            "description": "By default the first run only stores a baseline. Enable to alert on everything found in the first run.",
+            "default": false
+        },
+        "slackWebhookUrl": {
+            "title": "Slack incoming webhook URL",
+            "type": "string",
+            "description": "Slack incoming webhook to post change digests to.",
+            "editor": "textfield",
+            "isSecret": true
+        },
+        "webhookUrl": {
+            "title": "Generic webhook URL",
+            "type": "string",
+            "description": "Receives a JSON POST (event competitor-ads-monitor.changes) when there are changes.",
+            "editor": "textfield"
+        },
+        "stateKey": {
+            "title": "State key",
+            "type": "string",
+            "description": "Identifies this monitor's memory of seen ads. Use one key per client/watchlist so schedules don't interfere.",
+            "editor": "textfield",
+            "default": "default"
+        },
+        "stateStoreName": {
+            "title": "State store name",
+            "type": "string",
+            "description": "Named key-value store that persists state across runs.",
+            "editor": "textfield",
+            "default": "competitor-ads-monitor-state"
+        },
+        "maxAdsPerTarget": {
+            "title": "Max ads per target",
+            "type": "integer",
+            "description": "Upper bound of ads fetched per advertiser per source.",
+            "minimum": 1,
+            "maximum": 5000,
+            "default": 100
+        },
+        "mockMode": {
+            "title": "Mock mode (fixtures)",
+            "type": "boolean",
+            "description": "Developer option: use bundled fixture ads instead of live scraping.",
+            "default": false,
+            "sectionCaption": "Developer options"
+        }
+    },
+    "required": ["targets"]
+}

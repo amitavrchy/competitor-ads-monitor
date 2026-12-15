@@ -35,3 +35,4 @@ npm-debug.log*
 # Local scaffolding artifacts
 .claude-prompt.txt
 .claude-setup.log
+.claude-*

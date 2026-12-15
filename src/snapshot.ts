@@ -50,18 +50,39 @@ export function buildSnapshot(url: string, html: string, now: Date, extra: Parti
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
+/** Renders a URL in a real browser and returns the final DOM HTML (see render.ts). */
+export type RenderPage = (url: string) => Promise<{ html: string; finalUrl?: string; status?: number }>;
+
+/** Plain-HTML body text shorter than this is treated as "JS-rendered shell" and triggers the browser fallback. */
+export const MIN_STATIC_TEXT = 200;
+
+function failed(url: string, now: Date, error: unknown): LandingPageSnapshot {
+    return {
+        url,
+        fetchedAt: now.toISOString(),
+        title: '',
+        metaDescription: '',
+        headings: [],
+        text: '',
+        hash: '',
+        error: error instanceof Error ? error.message : String(error),
+    };
+}
+
 /**
- * Fetch a landing page with plain HTTP and snapshot it. Never throws — errors are
- * recorded on the snapshot so one bad URL doesn't fail the run.
- * TODO: fall back to Playwright for JS-rendered landing pages (empty body text).
- * TODO: route through Apify Proxy; respect robots/ratelimits per domain.
+ * Fetch a landing page with plain HTTP and snapshot it. When the static HTML has (almost) no
+ * body text (SPA shell, bot wall) and `renderPage` is given, re-fetch it in Playwright and use
+ * that DOM instead. Never throws — errors are recorded on the snapshot so one bad URL doesn't
+ * fail the run.
  */
 export async function fetchLandingPageSnapshot(
     url: string,
-    opts: { fetchImpl?: FetchLike; timeoutMs?: number; now?: Date } = {},
+    opts: { fetchImpl?: FetchLike; timeoutMs?: number; now?: Date; renderPage?: RenderPage } = {},
 ): Promise<LandingPageSnapshot> {
     const fetchImpl = opts.fetchImpl ?? (globalThis.fetch as FetchLike);
     const now = opts.now ?? new Date();
+    let snap: LandingPageSnapshot | undefined;
+    let staticError: unknown;
     try {
         const res = await fetchImpl(url, {
             redirect: 'follow',
@@ -69,17 +90,19 @@ export async function fetchLandingPageSnapshot(
             headers: { 'user-agent': 'Mozilla/5.0 (compatible; CompetitorAdsMonitor/0.1)', accept: 'text/html' },
         });
         const html = await res.text();
-        return buildSnapshot(url, html, now, { status: res.status, finalUrl: res.url || url });
+        snap = buildSnapshot(url, html, now, { status: res.status, finalUrl: res.url || url });
     } catch (err) {
-        return {
-            url,
-            fetchedAt: now.toISOString(),
-            title: '',
-            metaDescription: '',
-            headings: [],
-            text: '',
-            hash: '',
-            error: err instanceof Error ? err.message : String(err),
-        };
+        staticError = err;
     }
+    const needsRender = !snap || snap.text.length < MIN_STATIC_TEXT;
+    if (needsRender && opts.renderPage) {
+        try {
+            const r = await opts.renderPage(url);
+            const rendered = buildSnapshot(url, r.html, now, { status: r.status ?? snap?.status, finalUrl: r.finalUrl ?? url, rendered: true });
+            if (!snap || rendered.text.length > snap.text.length) return rendered;
+        } catch (err) {
+            if (!snap) return failed(url, now, `${staticError instanceof Error ? staticError.message : staticError}; browser fallback: ${err instanceof Error ? err.message : err}`);
+        }
+    }
+    return snap ?? failed(url, now, staticError);
 }

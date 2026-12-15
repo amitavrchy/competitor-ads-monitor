@@ -21,6 +21,8 @@ export interface LandingPageSnapshot {
     text: string;
     /** sha256 of the normalized title + meta + headings + text. */
     hash: string;
+    /** True when the text came from a Playwright-rendered page (plain HTML had no body text). */
+    rendered?: boolean;
     error?: string;
 }
 
@@ -45,6 +47,28 @@ export interface Ad {
     lastShownAt?: string;
     /** Public URL to view the ad in the source library. */
     adLibraryUrl?: string;
+    /** URL shown on the ad (Google text ads), e.g. "www.hubspot.com/crm". */
+    displayUrl?: string;
+    /**
+     * True when `landingPageUrl` was inferred (Google text ads expose only a display URL, so the
+     * landing page is taken as its host) instead of read from the ad's real click-through URL.
+     */
+    landingPageUrlInferred?: boolean;
+    /** Source-native preview (Google: signed preview script URL; volatile, not part of the fingerprint). */
+    previewUrl?: string;
+    /** "Paid for by" entity (LinkedIn). */
+    paidBy?: string;
+    /** Total impressions bucket as shown by the source, e.g. "< 1k", "1k-5k" (LinkedIn). */
+    impressions?: string;
+    /** Share of impressions per country (LinkedIn, mostly for ads served in the EU). */
+    impressionsByCountry?: Array<{ country: string; region?: string; percent: number }>;
+    /** Targeting parameters as shown by the source, e.g. { Location: "Targeting includes United States, …" } (LinkedIn). */
+    targeting?: Record<string, string>;
+    /**
+     * Set when per-ad detail enrichment failed this run. The diff then keeps the previous
+     * fingerprint instead of reporting a spurious "changed".
+     */
+    detailsIncomplete?: boolean;
     scrapedAt: string;
     landingPage?: LandingPageSnapshot;
 }
@@ -89,5 +113,14 @@ export interface RunSummary {
     totals: { seen: number; new: number; changed: number; removed: number; unchanged: number };
     /** Targets/sources that failed; removals are NOT computed for these. */
     failures: Array<{ source: SourceName; target: string; error: string }>;
+    /**
+     * Scopes fetched only partially (hit maxAdsPerTarget with more pages available). New ads
+     * are reported, but removals are NOT computed for these (unseen ads may just be on later pages).
+     */
+    incompleteScopes: Array<{ source: SourceName; target: string; reason: string }>;
+    /** (source, target) pairs a source can't handle (e.g. a `keyword:` target on Google). */
+    skipped: Array<{ source: SourceName; target: string; reason: string }>;
+    /** Pay-per-event charges made this run (event name → count). Empty when not on PPE. */
+    charged: Record<string, number>;
     isFirstRun: boolean;
 }

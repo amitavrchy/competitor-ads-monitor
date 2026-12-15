@@ -21,6 +21,17 @@ export interface ActorInput {
     mockMode: boolean;
     /** Send notifications even on the very first run (baseline). */
     notifyOnFirstRun: boolean;
+    /** Apify proxy configuration input (passed to Actor.createProxyConfiguration). Undefined = direct connection. */
+    proxyConfiguration?: ProxyConfigurationInput;
+    /** Re-render landing pages in Playwright when their static HTML has no body text. */
+    renderLandingPages: boolean;
+}
+
+export interface ProxyConfigurationInput {
+    useApifyProxy?: boolean;
+    apifyProxyGroups?: string[];
+    apifyProxyCountry?: string;
+    proxyUrls?: string[];
 }
 
 export const DEFAULT_INPUT: Omit<ActorInput, 'targets'> = {
@@ -35,6 +46,7 @@ export const DEFAULT_INPUT: Omit<ActorInput, 'targets'> = {
     maxAdsPerTarget: 100,
     mockMode: false,
     notifyOnFirstRun: false,
+    renderLandingPages: true,
 };
 
 export class InputError extends Error {}
@@ -58,6 +70,18 @@ function optionalUrl(value: unknown, field: string): string | undefined {
         throw new InputError(`"${field}" must be a valid http(s) URL`);
     }
     return value;
+}
+
+function parseProxy(value: unknown): ProxyConfigurationInput | undefined {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== 'object' || Array.isArray(value)) throw new InputError('"proxyConfiguration" must be an object');
+    const v = value as Record<string, unknown>;
+    const out: ProxyConfigurationInput = {};
+    if (typeof v.useApifyProxy === 'boolean') out.useApifyProxy = v.useApifyProxy;
+    if (Array.isArray(v.apifyProxyGroups)) out.apifyProxyGroups = v.apifyProxyGroups.map(String);
+    if (typeof v.apifyProxyCountry === 'string' && v.apifyProxyCountry) out.apifyProxyCountry = v.apifyProxyCountry;
+    if (Array.isArray(v.proxyUrls)) out.proxyUrls = v.proxyUrls.map(String).filter(Boolean);
+    return out.useApifyProxy || out.proxyUrls?.length ? out : undefined;
 }
 
 /** Validate raw actor input and apply defaults (the platform applies schema defaults, local runs don't). */
@@ -92,6 +116,8 @@ export function parseInput(raw: unknown, env: NodeJS.ProcessEnv = process.env): 
         stateStoreName:
             typeof r.stateStoreName === 'string' && r.stateStoreName.trim() ? r.stateStoreName.trim() : DEFAULT_INPUT.stateStoreName,
         maxAdsPerTarget: maxAds,
+        renderLandingPages: bool('renderLandingPages', DEFAULT_INPUT.renderLandingPages),
+        proxyConfiguration: parseProxy(r.proxyConfiguration),
         mockMode: env.CAM_MOCK_MODE === '1' || bool('mockMode', DEFAULT_INPUT.mockMode),
     };
 }

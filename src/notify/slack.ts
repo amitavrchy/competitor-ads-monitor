@@ -1,5 +1,5 @@
 import type { AdChange } from '../types.js';
-import { postJson, type FetchLike, type NotificationBatch, type SendResult } from './types.js';
+import { postJson, type FetchLike, type NotificationBatch, type PostOptions, type SendResult } from './types.js';
 
 /** Slack allows max 50 blocks per message; keep headroom for header/summary/footer. */
 export const SLACK_MAX_AD_BLOCKS = 40;
@@ -68,6 +68,6 @@ export function buildSlackPayload(batch: NotificationBatch): { text: string; blo
     return { text: headline, blocks };
 }
 
-export function sendSlack(url: string, batch: NotificationBatch, fetchImpl: FetchLike = fetch): Promise<SendResult> {
-    return postJson(url, buildSlackPayload(batch), fetchImpl, 'slack');
+export function sendSlack(url: string, batch: NotificationBatch, fetchImpl: FetchLike = fetch, post: PostOptions = {}): Promise<SendResult> {
+    return postJson(url, buildSlackPayload(batch), fetchImpl, 'slack', post);
 }

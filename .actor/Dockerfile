@@ -8,7 +8,7 @@ RUN npm run build
 # Runtime stage
 FROM apify/actor-node-playwright-chrome:22
 COPY --chown=myuser package*.json ./
-RUN npm ci --omit=dev --omit=optional --audit=false \
+RUN npm ci --omit=dev --audit=false \
     && echo "Installed NPM packages:" && (npm list --omit=dev --all || true)
 COPY --from=builder --chown=myuser /home/myuser/dist ./dist
 COPY --chown=myuser . ./

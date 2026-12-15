@@ -37,4 +37,34 @@ describe('runMonitor (mock mode, no network)', () => {
         expect(run2.summary.failures).toHaveLength(1);
         expect(run2.summary.totals.removed).toBe(0);
     });
+
+    it('charges pay-per-event hooks and survives charge failures', async () => {
+        const input = parseInput({ targets: ['acme.com'], sources: ['google'], mockMode: true }, {});
+        const charges: Array<[string, number]> = [];
+        const r = await runMonitor(input, {
+            stateStore: new MemoryStateStore(),
+            now: new Date('2026-12-14T06:00:00Z'),
+            charge: async (e, n) => {
+                if (e === 'new-ad') throw new Error('limit');
+                charges.push([e, n]);
+            },
+        });
+        expect(charges).toContainEqual(['target-monitored', 1]);
+        expect(charges.find(([e]) => e === 'landing-page-snapshot')![1]).toBeGreaterThan(0);
+        expect(r.summary.charged['new-ad']).toBeUndefined();
+    });
+
+    it('treats capped listings as incomplete (no removals) and skips unsupported targets', async () => {
+        const input = parseInput({ targets: ['acme.com'], sources: ['google', 'linkedin'], mockMode: true, snapshotLandingPages: false }, {});
+        const store = new MemoryStateStore();
+        await runMonitor(input, { stateStore: store, now: new Date('2026-12-14T06:00:00Z') });
+        const capped = {
+            google: { name: 'google' as const, buildSearchUrl: () => '', fetchAds: async () => ({ ads: [], complete: false }) },
+            linkedin: { name: 'linkedin' as const, buildSearchUrl: () => '', unsupportedReason: () => 'nope', fetchAds: async () => ({ ads: [], complete: true }) },
+        };
+        const r = await runMonitor(input, { stateStore: store, adapters: capped, now: new Date('2026-12-15T06:00:00Z') });
+        expect(r.summary.incompleteScopes).toHaveLength(1);
+        expect(r.summary.skipped).toEqual([{ source: 'linkedin', target: 'acme.com', reason: 'nope' }]);
+        expect(r.summary.totals.removed).toBe(0);
+    });
 });

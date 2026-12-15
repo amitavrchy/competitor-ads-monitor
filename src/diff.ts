@@ -48,9 +48,10 @@ export function diffAds(previous: MonitorState | null, current: Ad[], succeededS
     for (const ad of current) {
         if (seen.has(ad.id)) continue; // de-dupe across regions
         seen.add(ad.id);
-        const fingerprint = creativeFingerprint(ad);
-        const landingPageHash = ad.landingPage && !ad.landingPage.error ? ad.landingPage.hash : undefined;
         const prev = prevAds[ad.id];
+        // Detail enrichment failed this run: the fingerprint would differ only because fields are missing.
+        const fingerprint = ad.detailsIncomplete && prev ? prev.fingerprint : creativeFingerprint(ad);
+        const landingPageHash = ad.landingPage && !ad.landingPage.error ? ad.landingPage.hash : undefined;
 
         nextAds[ad.id] = {
             id: ad.id,

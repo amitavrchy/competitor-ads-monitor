@@ -62,3 +62,16 @@ describe('diffAds', () => {
         expect(res.newAds).toHaveLength(1);
     });
 });
+
+describe('diffAds with incomplete details', () => {
+    it('keeps the previous fingerprint when detail enrichment failed (no spurious "changed")', () => {
+        const now = new Date('2026-12-15T00:00:00Z');
+        const full = makeAd({ headline: 'Real headline', body: 'Real body' });
+        const first = diffAds(null, [full], new Set([scopeKey(full.source, full.target)]), now);
+        const degraded = { ...full, headline: undefined, body: undefined, detailsIncomplete: true };
+        const second = diffAds(first.nextState, [degraded], new Set([scopeKey(full.source, full.target)]), now);
+        expect(second.changed).toHaveLength(0);
+        expect(second.unchanged).toHaveLength(1);
+    });
+});
+

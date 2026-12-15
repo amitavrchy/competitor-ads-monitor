@@ -47,3 +47,38 @@ describe('fetchLandingPageSnapshot', () => {
         expect(snap.hash).toBe('');
     });
 });
+
+describe('fetchLandingPageSnapshot browser fallback', () => {
+    const shell = '<html><head><title>App</title></head><body><div id="root"></div></body></html>';
+    const rendered = `<html><head><title>App</title></head><body><h1>Real heading</h1><p>${'Rendered body text. '.repeat(20)}</p></body></html>`;
+
+    it('uses the rendered DOM when static HTML has no body text', async () => {
+        const snap = await fetchLandingPageSnapshot('https://spa.test', {
+            fetchImpl: async () => new Response(shell),
+            renderPage: async () => ({ html: rendered, finalUrl: 'https://spa.test/', status: 200 }),
+        });
+        expect(snap.rendered).toBe(true);
+        expect(snap.headings).toEqual(['Real heading']);
+        expect(snap.hash).toMatch(/^[a-f0-9]{64}$/);
+    });
+    it('does not launch the browser when static text is sufficient', async () => {
+        let rendered = 0;
+        const snap = await fetchLandingPageSnapshot('https://static.test', {
+            fetchImpl: async () => new Response(`<body><p>${'Plenty of static copy. '.repeat(20)}</p></body>`),
+            renderPage: async () => (rendered++, { html: '' }),
+        });
+        expect(rendered).toBe(0);
+        expect(snap.rendered).toBeUndefined();
+    });
+    it('renders when the plain fetch itself fails (bot wall / TLS), and reports both errors if both fail', async () => {
+        const ok = await fetchLandingPageSnapshot('https://x.test', { fetchImpl: async () => Promise.reject(new Error('reset')), renderPage: async () => ({ html: rendered }) });
+        expect(ok.rendered).toBe(true);
+        const bad = await fetchLandingPageSnapshot('https://x.test', { fetchImpl: async () => Promise.reject(new Error('reset')), renderPage: async () => Promise.reject(new Error('no chromium')) });
+        expect(bad.error).toMatch(/reset.*no chromium/);
+    });
+    it('keeps the static snapshot if the browser fails', async () => {
+        const snap = await fetchLandingPageSnapshot('https://spa.test', { fetchImpl: async () => new Response(shell), renderPage: async () => Promise.reject(new Error('boom')) });
+        expect(snap.error).toBeUndefined();
+        expect(snap.rendered).toBeUndefined();
+    });
+});

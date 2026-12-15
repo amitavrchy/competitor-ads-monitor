@@ -1,5 +1,5 @@
 import type { AdChange } from '../types.js';
-import { postJson, type FetchLike, type NotificationBatch, type SendResult } from './types.js';
+import { postJson, type FetchLike, type NotificationBatch, type PostOptions, type SendResult } from './types.js';
 
 export const WEBHOOK_EVENT = 'competitor-ads-monitor.changes';
 export const WEBHOOK_SCHEMA_VERSION = 1;
@@ -49,6 +49,6 @@ export function buildWebhookPayload(batch: NotificationBatch) {
 }
 
 // TODO: optional HMAC signature header (X-CAM-Signature) with a user-supplied secret.
-export function sendWebhook(url: string, batch: NotificationBatch, fetchImpl: FetchLike = fetch): Promise<SendResult> {
-    return postJson(url, buildWebhookPayload(batch), fetchImpl, 'webhook');
+export function sendWebhook(url: string, batch: NotificationBatch, fetchImpl: FetchLike = fetch, post: PostOptions = {}): Promise<SendResult> {
+    return postJson(url, buildWebhookPayload(batch), fetchImpl, 'webhook', post);
 }

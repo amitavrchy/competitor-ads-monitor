@@ -6,24 +6,42 @@
         "targets": {
             "title": "Advertisers / domains",
             "type": "array",
-            "description": "Competitor domains (e.g. hubspot.com), advertiser names, or Google advertiser IDs (AR…).",
+            "description": "Competitor domains (hubspot.com), advertiser names (Nike), Google advertiser IDs (AR…), 'Name|domain' combinations, 'domain:example.com' for a raw Google domain search, or 'keyword:crm software' (LinkedIn only). See README → Target syntax.",
             "editor": "stringList",
-            "prefill": ["hubspot.com", "Salesforce"]
+            "prefill": [
+                "hubspot.com",
+                "Salesforce"
+            ]
         },
         "sources": {
             "title": "Sources",
             "type": "array",
             "description": "Which ad libraries to monitor.",
             "editor": "select",
-            "items": { "type": "string", "enum": ["google", "linkedin"], "enumTitles": ["Google Ads Transparency Center", "LinkedIn Ad Library"] },
-            "default": ["google", "linkedin"]
+            "items": {
+                "type": "string",
+                "enum": [
+                    "google",
+                    "linkedin"
+                ],
+                "enumTitles": [
+                    "Google Ads Transparency Center",
+                    "LinkedIn Ad Library"
+                ]
+            },
+            "default": [
+                "google",
+                "linkedin"
+            ]
         },
         "regions": {
             "title": "Regions",
             "type": "array",
             "description": "ISO country codes (US, GB, DE…) or \"anywhere\".",
             "editor": "stringList",
-            "default": ["anywhere"]
+            "default": [
+                "anywhere"
+            ]
         },
         "onlyNew": {
             "title": "Only new ads",
@@ -68,6 +86,27 @@
             "description": "Receives a JSON POST (event competitor-ads-monitor.changes) when there are changes.",
             "editor": "textfield"
         },
+        "proxyConfiguration": {
+            "title": "Proxy configuration",
+            "type": "object",
+            "description": "Proxy for ad-library requests and landing pages. Google and LinkedIn rate-limit datacenter/repeat IPs; RESIDENTIAL Apify Proxy is recommended for production. Direct connections work for small runs.",
+            "editor": "proxy",
+            "prefill": {
+                "useApifyProxy": true,
+                "apifyProxyGroups": [
+                    "RESIDENTIAL"
+                ]
+            },
+            "default": {
+                "useApifyProxy": false
+            }
+        },
+        "renderLandingPages": {
+            "title": "Render JS-only landing pages",
+            "type": "boolean",
+            "description": "If a landing page's static HTML has no body text, re-load it in headless Chromium (Playwright) before snapshotting.",
+            "default": true
+        },
         "stateKey": {
             "title": "State key",
             "type": "string",
@@ -98,5 +137,7 @@
             "sectionCaption": "Developer options"
         }
     },
-    "required": ["targets"]
+    "required": [
+        "targets"
+    ]
 }

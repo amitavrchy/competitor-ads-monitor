@@ -13,6 +13,9 @@ const summary: RunSummary = {
     sources: ['google'],
     totals: { seen: 3, new: 1, changed: 1, removed: 1, unchanged: 0 },
     failures: [],
+    incompleteScopes: [],
+    skipped: [],
+    charged: {},
     isFirstRun: false,
 };
 

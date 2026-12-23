@@ -1,0 +1,19 @@
+{
+    "actorOutputSchemaVersion": 1,
+    "title": "Competitor Ads Monitor output",
+    "description": "Ad change records are stored in the default dataset. A run summary is written to the default key-value store under RUN_SUMMARY.",
+    "properties": {
+        "results": {
+            "type": "string",
+            "title": "Ad changes",
+            "description": "New, changed, removed or unchanged ads from this run, depending on onlyNew and notify settings.",
+            "template": "{{links.apiDefaultDatasetUrl}}/items"
+        },
+        "runSummary": {
+            "type": "string",
+            "title": "Run summary",
+            "description": "Totals, failures, incomplete scopes and pay-per-event charges for this run.",
+            "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/RUN_SUMMARY"
+        }
+    }
+}

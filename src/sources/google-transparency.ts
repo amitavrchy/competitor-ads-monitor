@@ -125,7 +125,7 @@ function buildAd(target: string, s: GoogleCreativeSummary, opts: FetchAdsOptions
 async function fetchPreview(fetchImpl: FetchLike, url: string): Promise<GooglePreviewContent> {
     const res = await fetchImpl(url, { headers: { accept: '*/*', referer: `${GOOGLE_BASE}/` } });
     if (!res.ok) throw new HttpError(`preview HTTP ${res.status}`, res.status, url);
-    return parsePreviewContent(await res.text());
+    return parsePreviewContent(await res.text(), url);
 }
 
 /** Live fetch: resolve → paginate SearchCreatives → enrich each creative (detail + preview). */
@@ -166,7 +166,9 @@ export async function fetchGoogleAds(target: string, opts: FetchAdsOptions): Pro
         let preview: GooglePreviewContent | undefined;
         try {
             detail = parseCreativeDetail(await googleRpc(fetchImpl, 'LookupService/GetCreativeById', buildCreativeDetailRequest(s.advertiserId, s.creativeId)));
-            const previewUrl = s.previewUrl ?? (s.imageUrls.length ? undefined : detail.variations.find((v) => v.previewUrl)?.previewUrl);
+            // Search often returns a screenshot (`archive/simgad`) even when a later
+            // GetCreativeById variation still has a content.js preview with the ad copy.
+            const previewUrl = s.previewUrl ?? detail.variations.find((v) => v.previewUrl)?.previewUrl;
             if (previewUrl) preview = await fetchPreview(fetchImpl, previewUrl);
         } catch (err) {
             incomplete++;

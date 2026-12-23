@@ -52,7 +52,7 @@
         "snapshotLandingPages": {
             "title": "Snapshot landing pages",
             "type": "boolean",
-            "description": "Fetch each ad's landing page and store title, meta description, headings, visible text and a content hash (detects landing-page changes).",
+            "description": "When an ad exposes a landing URL, fetch that page and store title, meta description, headings, visible text and a content hash. Ads without a public landing URL are skipped.",
             "default": true
         },
         "notifyOnChanged": {

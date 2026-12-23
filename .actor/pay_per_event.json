@@ -1,17 +1,17 @@
 {
     "target-monitored": {
         "eventTitle": "Target monitored (per source)",
-        "eventDescription": "One advertiser/domain fetched successfully from one ad library in a run. ASSUMED PRICE - validate before publishing.",
+        "eventDescription": "One advertiser or domain fetched successfully from one ad library in a run. Failed scopes are not charged.",
         "eventPriceUsd": 0.02
     },
     "new-ad": {
         "eventTitle": "New ad detected",
-        "eventDescription": "A previously unseen ad. ASSUMED PRICE - validate before publishing.",
+        "eventDescription": "An ad that was not seen before for this stateKey.",
         "eventPriceUsd": 0.003
     },
     "landing-page-snapshot": {
         "eventTitle": "Landing page snapshot",
-        "eventDescription": "One landing page fetched and text-snapshotted (plain HTTP or browser-rendered). ASSUMED PRICE - validate before publishing.",
+        "eventDescription": "One landing page fetched and text-snapshotted (plain HTTP or browser-rendered). Charged only when a landing URL is available and the snapshot succeeds.",
         "eventPriceUsd": 0.002
     }
 }

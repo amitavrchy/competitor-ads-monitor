@@ -26,12 +26,40 @@ describe('Google parsers (real saved responses)', () => {
     });
     it('extracts headline/display URL from a text-ad preview script', () => {
         const p = g.parsePreviewContent(fx('google/preview-text-ad.js.txt'));
-        expect(p.headline).toBeTruthy();
+        expect(p.headline).toContain('NIKE');
+        expect(p.body).toBeTruthy();
         expect(p.displayUrl).toContain('nike.com');
         expect(g.landingFromDisplayUrl(p.displayUrl)).toMatch(/^https:\/\/www\.nike\.com\/?$/);
     });
+    it('extracts copy from the current data-p text-ad layouts', () => {
+        const aix = g.parsePreviewContent(fx('google/preview-text-ad-aix.js.txt'));
+        expect(aix.headline).toBe('HubSpot Free CRM - No Contract Needed');
+        expect(aix.body).toContain('AI-powered tools');
+        expect(aix.displayUrl).toContain('hubspot.com');
+        expect(aix.headline).not.toMatch(/about this ad/i);
+
+        const local = g.parsePreviewContent(fx('google/preview-text-ad-local.js.txt'));
+        expect(local.headline).toBe('Nike® Official Site');
+        expect(local.body).toContain('25% off');
+        expect(local.displayUrl).toBe('nike.com');
+
+        const dynamic = g.parsePreviewContent(fx('google/preview-text-ad-dynamic.js.txt'));
+        expect(dynamic.headline).toBeUndefined();
+        expect(dynamic.body).toContain('Nike Men');
+        expect(dynamic.displayUrl).toBeUndefined();
+    });
     it('extracts landing URL and YouTube id from a video preview script', () => {
         const p = g.parsePreviewContent(fx('google/preview-video-ad.js.txt'));
+        expect(p.landingUrl).toContain('hubspot.com');
+        expect(p.youtubeVideoId).toBe('yiG2lE3wqrY');
+        expect(p.headline).toBe('Follow up faster. Close more deals.');
+        expect(p.body).toContain('HubSpot keeps track');
+        expect(p.displayUrl).toBe('hubspot.com');
+    });
+    it('extracts video headline/body from a live preview script', () => {
+        const p = g.parsePreviewContent(fx('google/preview-video-ad-live.js.txt'));
+        expect(p.headline).toBeTruthy();
+        expect(p.body).toBeTruthy();
         expect(p.landingUrl).toContain('hubspot.com');
         expect(p.youtubeVideoId).toBe('yiG2lE3wqrY');
     });
@@ -67,11 +95,20 @@ describe('LinkedIn parsers (real saved pages)', () => {
     it('parses detail pages (image, video, EU impressions)', () => {
         const img = l.parseDetailPage(fx('linkedin/detail-image-hubspot.html'));
         expect(img).toMatchObject({ adId: '1663867204', advertiserName: 'HubSpot', advertiserId: '68529', callToAction: 'Download', paidBy: 'HubSpot, Inc.' });
+        expect(img.landingPageUrl).toBeUndefined();
         expect(l.linkedinFormat(img.creativeType, img.formatLabel)).toBe('image');
         const vid = l.parseDetailPage(fx('linkedin/detail-video-hubspot.html'));
         expect(l.linkedinFormat(vid.creativeType, vid.formatLabel)).toBe('video');
         const eu = l.parseDetailPage(fx('linkedin/detail-eu-impressions.html'));
         expect(eu.advertiserName).toBe('AdPlug MCP');
+        const linked = l.parseDetailPage(fx('linkedin/detail-image-with-landing.html'));
+        expect(linked.landingPageUrl).toMatch(/^https:\/\/offers\.hubspot\.com\/agent-ready-business-playbook/);
+        expect(linked.headline).toBe('Download for free');
+        const noLanding = l.parseDetailPage(fx('linkedin/detail-image-no-landing.html'));
+        expect(noLanding.headline).toBe('Download for free');
+        expect(noLanding.landingPageUrl).toBeUndefined();
+        const commentary = l.parseDetailPage(fx('linkedin/detail-video-commentary-links.html'));
+        expect(commentary.landingPageUrl).toBe('http://boundarycontrol.com');
     });
     it('parses run dates and builds URLs', () => {
         expect(l.parseRunDates('Ran from Jan 5, 2024 to Feb 6, 2024')).toEqual(['2024-01-05', '2024-02-06']);

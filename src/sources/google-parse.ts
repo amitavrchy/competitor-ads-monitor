@@ -18,6 +18,7 @@
  *   → {"1": {"4": {"1": lastShown}, "5": [variation content…], "8": formatCode,
  *            "17": [{"1": countryCriterionId, "5": yyyymmddLastShown}], "22": {"1": advertiserName}}}
  */
+import { gunzipSync } from 'node:zlib';
 import * as cheerio from 'cheerio';
 import { normalizeText } from '../hash.js';
 import { normalizeName } from '../targets.js';
@@ -217,6 +218,8 @@ export interface GooglePreviewContent {
 const BIDI = /[‎‏‪-‮⁦-⁩]/g;
 const clean = (t: string) => normalizeText(t.replace(BIDI, ''));
 const URLISH = /^(?:https?:\/\/)?(?:www\.)?[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?:\/\S*)?$/u;
+const PLACEHOLDER = /dynamically generated based on landing page content/i;
+const GOOGLE_CHROME = /^(about this ad( unit)?|these are ads\b|ads by google)\b/i;
 
 function unwrapAdUrl(value: string): string | undefined {
     let url: string;
@@ -238,47 +241,241 @@ function unwrapAdUrl(value: string): string | undefined {
     return /^https?:\/\/[^/\s]+\.[^/\s]+/.test(url) ? url : undefined;
 }
 
-export function parsePreviewContent(js: string): GooglePreviewContent {
+function usableCopy(value: string | undefined): string | undefined {
+    const t = value ? clean(value) : '';
+    if (!t || PLACEHOLDER.test(t) || GOOGLE_CHROME.test(t)) return undefined;
+    return t;
+}
+
+function unescapeHtml(value: string): string {
+    return value
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;|&apos;/g, "'")
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&')
+        .replace(/&#x([0-9a-fA-F]+);/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
+        .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)));
+}
+
+function assignCopy(out: GooglePreviewContent, fields: { headline?: string; body?: string; displayUrl?: string; landingUrl?: string }): void {
+    if (!out.headline) out.headline = usableCopy(fields.headline);
+    if (!out.body) out.body = usableCopy(fields.body);
+    if (!out.displayUrl) {
+        const display = usableCopy(fields.displayUrl);
+        if (display && URLISH.test(display)) out.displayUrl = display;
+    }
+    if (!out.landingUrl && fields.landingUrl && /^https?:\/\//i.test(fields.landingUrl)) out.landingUrl = fields.landingUrl;
+}
+
+/**
+ * Google Wiz `data-p` payloads are `%.@.` plus either a JSON value or a comma-separated
+ * argument list, often with a trailing extra `]`.
+ */
+function parseWizPayload(raw: string): unknown {
+    let s = unescapeHtml(raw).trim();
+    if (s.startsWith('%.@.')) s = s.slice(4);
+    s = s.replace(/\\</g, '<').replace(/\\>/g, '>');
+    const candidates = [s, s.replace(/\]$/, ''), `[${s}]`, `[${s.replace(/\]$/, '')}]`];
+    for (const candidate of candidates) {
+        try {
+            return JSON.parse(candidate);
+        } catch {
+            /* try the next wrapping */
+        }
+    }
+    return undefined;
+}
+
+function firstDisplayUrl(values: unknown[]): string | undefined {
+    for (const v of values) {
+        if (typeof v === 'string' && URLISH.test(v) && !/^https?:\/\/tpc\.googlesyndication\.com\//i.test(v)) return v;
+    }
+    return undefined;
+}
+
+/** Pull headline / body / display URL out of the nested arrays Google puts in `data-p`. */
+function extractFromWizNode(node: unknown, out: GooglePreviewContent): void {
+    if (!node) return;
+    if (Array.isArray(node)) {
+        // Search / local preview: [1, [headline, body, displayUrl, advertiser, …]]
+        if (node[0] === 1 && Array.isArray(node[1]) && typeof node[1][0] === 'string') {
+            const row = node[1] as unknown[];
+            assignCopy(out, {
+                headline: typeof row[0] === 'string' ? row[0] : undefined,
+                body: typeof row[1] === 'string' ? row[1] : undefined,
+                displayUrl: typeof row[2] === 'string' ? row[2] : undefined,
+            });
+        }
+        // AIX / shopping-style preview: [null, null, null, headline, body, …, displayUrl]
+        if (node[0] == null && node[1] == null && node[2] == null && typeof node[3] === 'string' && typeof node[4] === 'string') {
+            assignCopy(out, { headline: node[3], body: node[4], displayUrl: firstDisplayUrl(node.slice(5)) });
+        }
+        for (const child of node) extractFromWizNode(child, out);
+        return;
+    }
+    if (typeof node === 'object') {
+        const rec = node as Record<string, unknown>;
+        const rsa = rec['361903925'];
+        // Single-ad renderer: field 7 headline, 8 display URL, 9 body.
+        if (Array.isArray(rsa)) {
+            assignCopy(out, {
+                headline: typeof rsa[7] === 'string' ? rsa[7] : undefined,
+                displayUrl: typeof rsa[8] === 'string' ? rsa[8] : undefined,
+                body: typeof rsa[9] === 'string' ? rsa[9] : undefined,
+            });
+        }
+        for (const child of Object.values(rec)) extractFromWizNode(child, out);
+    }
+}
+
+function extractDataP(decoded: string, out: GooglePreviewContent): void {
+    for (const m of decoded.matchAll(/\bdata-p="([^"]*)"/g)) {
+        extractFromWizNode(parseWizPayload(m[1]!), out);
+        if (out.headline && out.body && out.displayUrl) return;
+    }
+}
+
+function jsStringField(decoded: string, key: string): string | undefined {
+    const re = new RegExp(`(?:['"]${key}['"]|\\b${key})\\s*:\\s*['"]([^'"]+)['"]`);
+    return re.exec(decoded)?.[1];
+}
+
+function extractVideoAdData(decoded: string, out: GooglePreviewContent): void {
+    assignCopy(out, {
+        headline: jsStringField(decoded, 'headline') ?? jsStringField(decoded, 'longHeadline'),
+        body: jsStringField(decoded, 'description'),
+        displayUrl: jsStringField(decoded, 'visible_url'),
+        landingUrl: jsStringField(decoded, 'destination_url') ?? jsStringField(decoded, 'final_url'),
+    });
+}
+
+function readVarint(buf: Buffer, offset: number): [number, number] | undefined {
+    let n = 0;
+    let shift = 0;
+    let i = offset;
+    while (i < buf.length) {
+        const b = buf[i++]!;
+        n |= (b & 0x7f) << shift;
+        if ((b & 0x80) === 0) return [n, i];
+        shift += 7;
+        if (shift > 35) return undefined;
+    }
+    return undefined;
+}
+
+/** Length-delimited UTF-8 strings from a protobuf payload (nested messages included). */
+function protobufStrings(buf: Buffer, depth = 0): string[] {
+    if (depth > 6) return [];
+    const out: string[] = [];
+    let i = 0;
+    while (i < buf.length) {
+        const tag = readVarint(buf, i);
+        if (!tag) break;
+        i = tag[1];
+        const wire = tag[0] & 7;
+        if (wire === 0) {
+            const skip = readVarint(buf, i);
+            if (!skip) break;
+            i = skip[1];
+        } else if (wire === 1) i += 8;
+        else if (wire === 5) i += 4;
+        else if (wire === 2) {
+            const len = readVarint(buf, i);
+            if (!len) break;
+            i = len[1];
+            const slice = buf.subarray(i, i + len[0]);
+            i += len[0];
+            const text = slice.toString('utf8');
+            if (text && !text.includes('\u0000') && /^[\t\n\r\x20-\uFFFF]+$/.test(text)) out.push(text);
+            else out.push(...protobufStrings(slice, depth + 1));
+        } else break;
+    }
+    return out;
+}
+
+function extractOverlay(previewUrl: string | undefined, out: GooglePreviewContent): void {
+    if (!previewUrl) return;
+    let overlay: string | null;
+    try {
+        overlay = new URL(previewUrl).searchParams.get('overlay');
+    } catch {
+        return;
+    }
+    if (!overlay) return;
+    try {
+        const b64 = overlay.startsWith('=') ? overlay.slice(1) : overlay;
+        const gz = Buffer.from(b64, 'base64url');
+        const plain = gz[0] === 0x1f && gz[1] === 0x8b ? gunzipSync(gz) : gz;
+        const strings = protobufStrings(plain);
+        const after = (name: string) => {
+            const i = strings.findIndex((s) => s === name);
+            return i >= 0 ? strings.slice(i + 1).find((s) => s !== name && s.length > 1) : undefined;
+        };
+        assignCopy(out, { headline: after('headline'), body: after('description'), displayUrl: after('visurl') ?? after('visibleUrl') });
+    } catch {
+        /* overlay is optional */
+    }
+}
+
+function extractRenderedHtml(decoded: string, out: GooglePreviewContent): void {
+    const bodies = [...decoded.matchAll(/<body[^>]*>([\s\S]*?)<\/body>/gi)].map((m) => m[1]!);
+    for (const body of bodies) {
+        const $ = cheerio.load(`<div id="cam-root">${body}</div>`);
+        $('script, style, template, noscript').remove();
+        if (!out.headline) {
+            $('[role="heading"]').each((_, el) => {
+                if (!out.headline) out.headline = usableCopy($(el).text());
+            });
+        }
+        if (!out.displayUrl) {
+            $('[role="text"]').each((_, el) => {
+                const t = usableCopy($(el).text());
+                if (!out.displayUrl && t && URLISH.test(t)) out.displayUrl = t;
+            });
+        }
+        if (!out.body) {
+            const desc = usableCopy($('[data-highlight-id="36"]').first().text());
+            if (desc) out.body = desc;
+        }
+        if (!out.body && out.headline) {
+            let best = '';
+            $('div, span, p').each((_, el) => {
+                const own = usableCopy($(el).contents().filter((_, n) => n.type === 'text').text()) ?? '';
+                if (own.length > best.length && own !== out.headline && own !== out.displayUrl) best = own;
+            });
+            if (best.length >= 25) out.body = best;
+        }
+    }
+}
+
+/**
+ * Parse a Transparency Center preview script. `previewUrl` is optional and used to
+ * decode the text-ad `overlay` protobuf when the HTML payload is incomplete.
+ *
+ * Live text ads currently embed copy in a `data-p` attribute on `<c-wiz>` (several
+ * layouts). Older fixtures still expose `[role=heading]`. Video ads put copy and
+ * the click-through URL in `google_template_data.adData`.
+ */
+export function parsePreviewContent(js: string, previewUrl?: string): GooglePreviewContent {
     const decoded = decodePreviewScript(js);
     const out: GooglePreviewContent = { imageUrls: [] };
+
+    extractDataP(decoded, out);
+    extractOverlay(previewUrl, out);
+    extractVideoAdData(decoded, out);
 
     for (const m of decoded.matchAll(/[?&]adurl=(https?(?:%3A|:)[^&"'\s\\<>]+)/gi)) {
         const url = unwrapAdUrl(m[1]!);
         if (url && !/(^https?:\/\/)?[^/]*\b(google|googleadservices|doubleclick|googlesyndication)\.[a-z.]+\//i.test(url)) {
-            out.landingUrl = url;
+            out.landingUrl = out.landingUrl ?? url;
             break;
         }
     }
     out.youtubeVideoId = /(?:ytimg\.com\/vi|youtube\.com\/embed|youtube\.com\/watch\?v=)[/=]?([\w-]{11})/.exec(decoded)?.[1];
     out.imageUrls = [...new Set([...decoded.matchAll(/https:\/\/tpc\.googlesyndication\.com\/(?:archive\/)?simgad\/\d+/g)].map((m) => m[0]))];
 
-    // Rendered ad HTML (text ads): headline in [role=heading], display URL in [role=text].
-    const bodies = [...decoded.matchAll(/<body[^>]*>([\s\S]*?)<\/body>/gi)].map((m) => m[1]!);
-    for (const body of bodies) {
-        const $ = cheerio.load(`<div id="cam-root">${body}</div>`);
-        $('script, style, template, noscript').remove();
-        const heading = $('[role="heading"]').first();
-        if (!out.headline && heading.length) out.headline = clean(heading.text()) || undefined;
-        if (!out.displayUrl) {
-            $('[role="text"]').each((_, el) => {
-                const t = clean($(el).text());
-                if (!out.displayUrl && URLISH.test(t)) out.displayUrl = t;
-            });
-        }
-        if (!out.body) {
-            const desc = clean($('[data-highlight-id="36"]').first().text());
-            if (desc) out.body = desc;
-        }
-        if (!out.body && out.headline) {
-            // Fallback: the longest standalone text block that isn't the headline or the URL.
-            let best = '';
-            $('div, span, p').each((_, el) => {
-                const own = clean($(el).contents().filter((_, n) => n.type === 'text').text());
-                if (own.length > best.length && own !== out.headline && own !== out.displayUrl) best = own;
-            });
-            if (best.length >= 25) out.body = best;
-        }
-    }
+    extractRenderedHtml(decoded, out);
     return out;
 }
 

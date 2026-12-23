@@ -5,12 +5,15 @@
         "properties": {
             "changeType": {
                 "type": "string",
+                "title": "Change type",
+                "description": "Whether this ad is new, changed, removed, or unchanged versus the previous run for this stateKey.",
                 "enum": [
                     "new",
                     "changed",
                     "removed",
                     "unchanged"
-                ]
+                ],
+                "example": "new"
             },
             "changedFields": {
                 "type": [
@@ -22,14 +25,20 @@
                 }
             },
             "id": {
-                "type": "string"
+                "type": "string",
+                "title": "Ad id",
+                "description": "Stable id in the form source:sourceAdId.",
+                "example": "google:CR09898538327395532801"
             },
             "source": {
                 "type": "string",
+                "title": "Source",
+                "description": "Ad library the record came from.",
                 "enum": [
                     "google",
                     "linkedin"
-                ]
+                ],
+                "example": "google"
             },
             "sourceAdId": {
                 "type": [
@@ -53,7 +62,10 @@
                 "type": [
                     "string",
                     "null"
-                ]
+                ],
+                "title": "Headline",
+                "description": "Ad headline when the library or preview exposes it as text. Screenshot-only Google ads may leave this empty.",
+                "example": "HubSpot Free CRM - No Contract Needed"
             },
             "body": {
                 "type": [
@@ -71,7 +83,10 @@
                 "type": [
                     "string",
                     "null"
-                ]
+                ],
+                "title": "Landing page URL",
+                "description": "Click-through URL when the library exposes one. Google text ads often only have a display URL, in which case this is the inferred host and landingPageUrlInferred is true. LinkedIn omits the destination on many ads.",
+                "example": "https://www.hubspot.com/crm/e010a"
             },
             "adLibraryUrl": {
                 "type": [
@@ -131,10 +146,15 @@
                 "type": [
                     "object",
                     "null"
-                ]
+                ],
+                "title": "Landing page snapshot",
+                "description": "Text snapshot of the landing page (title, meta, headings, visible text, content hash). Present only when snapshotLandingPages is on and a landing URL was available."
             },
             "stateKey": {
-                "type": "string"
+                "type": "string",
+                "title": "State key",
+                "description": "Watchlist key used to persist seen ads across runs.",
+                "example": "default"
             },
             "advertiserId": {
                 "type": [

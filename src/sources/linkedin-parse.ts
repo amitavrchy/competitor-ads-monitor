@@ -130,28 +130,48 @@ export function parseRunDates(value: string | undefined): [string | undefined, s
     return [parseLinkedInDate(from), parseLinkedInDate(to)];
 }
 
-function isLinkedInUrl(url: string): boolean {
+function isLinkedInHost(url: string): boolean {
     try {
         const host = new URL(url, LINKEDIN_BASE).host;
-        return /(^|\.)linkedin\.com$|(^|\.)licdn\.com$|(^|\.)lnkd\.in$/.test(host);
+        return /(^|\.)linkedin\.com$|(^|\.)licdn\.com$/.test(host);
     } catch {
         return true;
     }
 }
 
+/** LinkedIn sometimes wraps the click-through as /redir/redirect?url=… or lnkd.in. */
+function unwrapLinkedInHref(href: string): string | undefined {
+    const raw = href.trim().replace(/&amp;/g, '&');
+    if (!raw) return undefined;
+    if (/^https?:\/\//i.test(raw) && !isLinkedInHost(raw)) return raw;
+    try {
+        const u = new URL(raw, LINKEDIN_BASE);
+        if (/(^|\.)linkedin\.com$/.test(u.host)) {
+            const dest = u.searchParams.get('url') ?? u.searchParams.get('dest') ?? u.searchParams.get('u');
+            if (dest && /^https?:\/\//i.test(dest)) return dest;
+        }
+        return undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+const CREATIVE_LINK = /content_image|headline_content|ad_detail_cta|ad_preview_cta|destination/i;
+
 /**
- * Destination URL. LinkedIn rarely exposes the click-through URL publicly; when it does it's an
- * external link on the creative (headline/image/CTA). Fallback: the first external link in the
- * ad text (commentary), which for most B2B ads is the promoted page.
+ * Destination URL. LinkedIn only exposes the click-through on some ads: a linked
+ * creative image/headline/CTA, or an external URL in the commentary. Many ads
+ * render the CTA as a non-navigating button and omit the landing page entirely.
  */
 function findLandingUrl($: CheerioAPI, preview: Cheerio<any>): string | undefined {
-    const external = preview
+    const links = preview
         .find('a[href]')
         .toArray()
-        .map((a) => ({ href: $(a).attr('href')!, ctl: $(a).attr('data-tracking-control-name') ?? '' }))
-        .filter((a) => /^https?:\/\//i.test(a.href) && !isLinkedInUrl(a.href));
-    const primary = external.find((a) => !/commentary/.test(a.ctl));
-    return (primary ?? external[0])?.href;
+        .map((a) => ({ href: unwrapLinkedInHref($(a).attr('href') ?? ''), ctl: $(a).attr('data-tracking-control-name') ?? '' }))
+        .filter((a): a is { href: string; ctl: string } => !!a.href && !isLinkedInHost(a.href));
+    const creative = links.find((a) => CREATIVE_LINK.test(a.ctl));
+    const nonCommentary = links.find((a) => !/commentary/.test(a.ctl));
+    return (creative ?? nonCommentary ?? links[0])?.href;
 }
 
 export function parseDetailPage(html: string): LinkedInDetail {
